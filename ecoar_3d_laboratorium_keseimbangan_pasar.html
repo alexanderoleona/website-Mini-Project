@@ -1,0 +1,1220 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EcoAR-3D: Laboratorium Keseimbangan Pasar & GenAI</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Font Awesome untuk Ikon Akademik & Kontrol -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Marked.js untuk merender respons Markdown dari Gemini AI -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        slate: {
+                            850: '#151e32',
+                            950: '#090d16',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #090d16;
+            color: #f8fafc;
+            overflow-x: hidden;
+        }
+        /* Efek Glassmorphism Spasial untuk UI AR/3D */
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(148, 163, 184, 0.16);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+        }
+        .glass-card {
+            background: rgba(30, 41, 59, 0.55);
+            border: 1px solid rgba(148, 163, 184, 0.12);
+        }
+        /* Custom Range Slider */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #38bdf8;
+            cursor: pointer;
+            margin-top: -6px;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+            transition: transform 0.15s ease;
+        }
+        input[type=range]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #334155;
+            border-radius: 2px;
+        }
+        input[type=range].supply-slider::-webkit-slider-thumb {
+            background: #fb923c;
+            box-shadow: 0 0 10px rgba(251, 146, 60, 0.7);
+        }
+        input[type=range].policy-slider::-webkit-slider-thumb {
+            background: #f43f5e;
+            box-shadow: 0 0 10px rgba(244, 63, 94, 0.7);
+        }
+        /* Scrollbar halus */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.4);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(100, 116, 139, 0.4);
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(100, 116, 139, 0.7);
+        }
+        /* Canvas 3D Container */
+        #canvas-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            min-height: 420px;
+            touch-action: none;
+            cursor: grab;
+        }
+        #canvas-container:active {
+            cursor: grabbing;
+        }
+        /* Styling Markdown AI Output */
+        .prose-ai p { margin-bottom: 0.6rem; line-height: 1.55; }
+        .prose-ai ul { list-style-type: disc; padding-left: 1.25rem; margin-bottom: 0.6rem; }
+        .prose-ai strong { color: #38bdf8; font-weight: 600; }
+        .prose-ai h3, .prose-ai h4 { font-weight: 700; color: #f8fafc; margin-top: 0.75rem; margin-bottom: 0.35rem; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased selection:bg-sky-500/30 selection:text-sky-200">
+
+    <!-- Notifikasi Toast Non-Blocking (Pengganti alert) -->
+    <div id="toast-box" class="fixed top-20 right-5 z-50 transform transition-all duration-300 translate-x-full opacity-0 pointer-events-none">
+        <div class="glass-panel px-4 py-3 rounded-xl border-l-4 border-sky-400 flex items-center gap-3 shadow-2xl max-w-sm">
+            <i id="toast-icon" class="fa-solid fa-circle-info text-sky-400 text-lg"></i>
+            <p id="toast-msg" class="text-sm text-slate-200 font-medium"></p>
+        </div>
+    </div>
+
+    <!-- Header / Navbar Akademik -->
+    <header class="glass-panel sticky top-0 z-40 px-4 lg:px-6 py-3 flex flex-wrap items-center justify-between gap-3 border-b border-slate-800">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+                <i class="fa-solid fa-cube text-white text-lg"></i>
+            </div>
+            <div>
+                <div class="flex items-center gap-2">
+                    <h1 class="font-bold text-base sm:text-lg tracking-tight text-white">EcoAR-3D</h1>
+                    <span class="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider bg-sky-500/20 text-sky-300 border border-sky-500/30 rounded-full">WebXR & GenAI</span>
+                </div>
+                <p class="text-xs text-slate-400 hidden sm:block">Laboratorium Interaktif Permintaan, Penawaran & Keseimbangan Pasar</p>
+            </div>
+        </div>
+
+        <!-- Tombol Mode AR & Navigasi Cepat -->
+        <div class="flex items-center gap-2 flex-wrap">
+            <button id="btn-ar-mode" onclick="toggleARMode()" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center gap-2">
+                <i class="fa-solid fa-vr-cardboard text-emerald-400"></i>
+                <span id="ar-mode-label">Mode Meja AR (Holo-Grid)</span>
+            </button>
+            <button id="btn-webxr" onclick="startWebXRSession()" class="hidden px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/25 transition flex items-center gap-2">
+                <i class="fa-solid fa-glasses"></i>
+                <span>Masuk AR Kamera</span>
+            </button>
+            <button onclick="resetCamera()" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition" title="Reset Sudut Kamera 3D">
+                <i class="fa-solid fa-camera-rotate"></i>
+            </button>
+            <button onclick="resetParameters()" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition flex items-center gap-1.5">
+                <i class="fa-solid fa-rotate-left"></i>
+                <span class="hidden md:inline">Reset Kurva</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Workspace: 3 Kolom Responsif -->
+    <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 p-3 lg:p-5 max-w-[1600px] w-full mx-auto">
+
+        <!-- KOLOM KIRI (3 Kolom di Desktop): Parameter Ekonomi & Intervensi -->
+        <section class="lg:col-span-3 flex flex-col gap-4 order-2 lg:order-1">
+            
+            <!-- Panel Fungsi Permintaan (Demand) -->
+            <div class="glass-panel rounded-2xl p-4">
+                <div class="flex items-center justify-between mb-3">
+                    <div class="flex items-center gap-2">
+                        <span class="w-3 h-3 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]"></span>
+                        <h2 class="font-semibold text-sm text-sky-300">Kurva Permintaan (Demand)</h2>
+                    </div>
+                    <span id="eq-demand-badge" class="font-mono text-xs bg-sky-950/80 text-sky-300 px-2 py-0.5 rounded-md border border-sky-800/60">Qd = 100 - 1.0P</span>
+                </div>
+
+                <div class="space-y-3">
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-400">Intersep Permintaan (a)</span>
+                            <span id="val-a" class="font-mono font-semibold text-white">100</span>
+                        </div>
+                        <input type="range" id="slider-a" min="50" max="160" step="2" value="100" class="w-full" oninput="updateModel()">
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-400">Kemiringan / Sensitivitas (b)</span>
+                            <span id="val-b" class="font-mono font-semibold text-white">1.0</span>
+                        </div>
+                        <input type="range" id="slider-b" min="0.4" max="2.2" step="0.1" value="1.0" class="w-full" oninput="updateModel()">
+                    </div>
+
+                    <!-- Shifter Determinan Non-Harga -->
+                    <div class="pt-2 border-t border-slate-800">
+                        <p class="text-[11px] font-medium text-slate-400 mb-2">Faktor Pergeseran (Ceteris Paribus):</p>
+                        <div class="grid grid-cols-2 gap-1.5">
+                            <button onclick="applyShock('demand', 15, 'Pendapatan Konsumen Naik (+15)')" class="px-2 py-1.5 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 text-[11px] text-sky-300 transition text-left flex items-center justify-between">
+                                <span>Pendapatan ↑</span>
+                                <i class="fa-solid fa-arrow-right text-[10px]"></i>
+                            </button>
+                            <button onclick="applyShock('demand', -15, 'Selera / Tren Menurun (-15)')" class="px-2 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-[11px] text-slate-300 transition text-left flex items-center justify-between">
+                                <span>Selera ↓</span>
+                                <i class="fa-solid fa-arrow-left text-[10px]"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Panel Fungsi Penawaran (Supply) -->
+            <div class="glass-panel rounded-2xl p-4">
+                <div class="flex items-center justify-between mb-3">
+                    <div class="flex items-center gap-2">
+                        <span class="w-3 h-3 rounded-full bg-orange-400 shadow-[0_0_8px_#fb923c]"></span>
+                        <h2 class="font-semibold text-sm text-orange-300">Kurva Penawaran (Supply)</h2>
+                    </div>
+                    <span id="eq-supply-badge" class="font-mono text-xs bg-orange-950/80 text-orange-300 px-2 py-0.5 rounded-md border border-orange-800/60">Qs = -20 + 1.0P</span>
+                </div>
+
+                <div class="space-y-3">
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-400">Konstanta Penawaran (-c)</span>
+                            <span id="val-c" class="font-mono font-semibold text-white">-20</span>
+                        </div>
+                        <input type="range" id="slider-c" min="-60" max="30" step="2" value="-20" class="w-full supply-slider" oninput="updateModel()">
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-400">Elastisitas / Kemiringan (d)</span>
+                            <span id="val-d" class="font-mono font-semibold text-white">1.0</span>
+                        </div>
+                        <input type="range" id="slider-d" min="0.4" max="2.2" step="0.1" value="1.0" class="w-full supply-slider" oninput="updateModel()">
+                    </div>
+
+                    <!-- Shifter Determinan Penawaran -->
+                    <div class="pt-2 border-t border-slate-800">
+                        <p class="text-[11px] font-medium text-slate-400 mb-2">Guncangan Penawaran (Supply Shock):</p>
+                        <div class="grid grid-cols-2 gap-1.5">
+                            <button onclick="applyShock('supply', 16, 'Teknologi / Subsidi Pupuk (+16)')" class="px-2 py-1.5 rounded-lg bg-orange-500/10 hover:bg-orange-500/20 border border-orange-500/30 text-[11px] text-orange-300 transition text-left flex items-center justify-between">
+                                <span>Teknologi ↑</span>
+                                <i class="fa-solid fa-arrow-right text-[10px]"></i>
+                            </button>
+                            <button onclick="applyShock('supply', -16, 'Harga BBM / Bahan Baku Naik (-16)')" class="px-2 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-[11px] text-slate-300 transition text-left flex items-center justify-between">
+                                <span>Biaya BBM ↑</span>
+                                <i class="fa-solid fa-arrow-left text-[10px]"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Panel Intervensi Kebijakan Pemerintah -->
+            <div class="glass-panel rounded-2xl p-4">
+                <div class="flex items-center justify-between mb-2">
+                    <h2 class="font-semibold text-sm text-rose-300 flex items-center gap-2">
+                        <i class="fa-solid fa-scale-balanced text-rose-400"></i>
+                        Intervensi Kebijakan Harga
+                    </h2>
+                </div>
+                <div class="grid grid-cols-3 gap-1.5 mb-3">
+                    <button id="pol-none" onclick="setPolicy('none')" class="py-1.5 px-2 rounded-lg text-xs font-medium bg-sky-600 text-white transition">Bebas</button>
+                    <button id="pol-ceiling" onclick="setPolicy('ceiling')" class="py-1.5 px-2 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition" title="Harga Eceran Tertinggi">HET (Ceiling)</button>
+                    <button id="pol-floor" onclick="setPolicy('floor')" class="py-1.5 px-2 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition" title="Harga Dasar Minimum">Harga Dasar</button>
+                </div>
+
+                <div id="policy-slider-container" class="hidden space-y-2 pt-2 border-t border-slate-800">
+                    <div class="flex justify-between text-xs">
+                        <span id="policy-label" class="text-slate-400">Harga Kebijakan (P_reg):</span>
+                        <span id="val-preg" class="font-mono font-bold text-rose-400">Rp 45 rb</span>
+                    </div>
+                    <input type="range" id="slider-preg" min="15" max="110" step="1" value="45" class="w-full policy-slider" oninput="updateModel()">
+                    <p id="policy-hint" class="text-[11px] text-slate-400 leading-snug"></p>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- KOLOM TENGAH (5 Kolom di Desktop): Viewport 3D / AR Spasial & Metrik Matematika -->
+        <section class="lg:col-span-5 flex flex-col gap-4 order-1 lg:order-2">
+            
+            <!-- Viewport 3D Three.js -->
+            <div class="glass-panel rounded-2xl overflow-hidden flex flex-col relative flex-1 min-h-[440px]">
+                <!-- Overlay Legenda Spasial -->
+                <div class="absolute top-3 left-3 z-10 pointer-events-none flex flex-wrap gap-2">
+                    <span class="px-2.5 py-1 rounded-lg bg-slate-950/75 backdrop-blur-md border border-slate-800 text-[11px] flex items-center gap-1.5 text-sky-300">
+                        <span class="w-2.5 h-2.5 rounded-sm bg-sky-400"></span> Demand (D)
+                    </span>
+                    <span class="px-2.5 py-1 rounded-lg bg-slate-950/75 backdrop-blur-md border border-slate-800 text-[11px] flex items-center gap-1.5 text-orange-300">
+                        <span class="w-2.5 h-2.5 rounded-sm bg-orange-400"></span> Supply (S)
+                    </span>
+                    <span class="px-2.5 py-1 rounded-lg bg-slate-950/75 backdrop-blur-md border border-slate-800 text-[11px] flex items-center gap-1.5 text-emerald-300">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span> Ekuilibrium (E*)
+                    </span>
+                </div>
+
+                <!-- Overlay Toggle Visualisasi Surplus -->
+                <div class="absolute top-3 right-3 z-10 flex gap-1.5">
+                    <button id="btn-toggle-surplus" onclick="toggleSurplusMeshes()" class="px-2.5 py-1 rounded-lg bg-slate-900/85 hover:bg-slate-800 border border-slate-700 text-[11px] text-slate-200 backdrop-blur-md transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-layer-group text-indigo-400"></i>
+                        <span>Area Surplus 3D: ON</span>
+                    </button>
+                </div>
+
+                <!-- Area Render WebGL Three.js -->
+                <div id="canvas-container" class="flex-1 w-full h-full"></div>
+
+                <!-- Petunjuk Gestur Interaktif Bawah -->
+                <div class="bg-slate-950/80 border-t border-slate-800/80 px-4 py-2 flex items-center justify-between text-[11px] text-slate-400">
+                    <span><i class="fa-solid fa-hand-pointer text-sky-400 mr-1"></i> Seret: Putar 360° | Scroll/Cubit: Zoom</span>
+                    <span id="ar-status-badge" class="text-slate-500 font-mono">MODE: STUDIO 3D</span>
+                </div>
+            </div>
+
+            <!-- Kartu Metrik Keseimbangan Pasar Real-Time -->
+            <div class="glass-panel rounded-2xl p-4">
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Kalkulasi Keseimbangan Pasar (Real-Time)</h3>
+                    <span id="market-status-badge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                        Pasar Seimbang (Equilibrium)
+                    </span>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div class="glass-card rounded-xl p-2.5">
+                        <p class="text-[11px] text-slate-400">Harga Ekuilibrium (P*)</p>
+                        <p id="metric-p" class="font-mono text-base sm:text-lg font-bold text-emerald-400 mt-0.5">Rp 60,0 rb</p>
+                    </div>
+                    <div class="glass-card rounded-xl p-2.5">
+                        <p class="text-[11px] text-slate-400">Kuantitas (Q*)</p>
+                        <p id="metric-q" class="font-mono text-base sm:text-lg font-bold text-white mt-0.5">40,0 unit</p>
+                    </div>
+                    <div class="glass-card rounded-xl p-2.5">
+                        <p class="text-[11px] text-slate-400">Surplus Konsumen</p>
+                        <p id="metric-cs" class="font-mono text-base sm:text-lg font-bold text-sky-400 mt-0.5">800,0</p>
+                    </div>
+                    <div class="glass-card rounded-xl p-2.5">
+                        <p class="text-[11px] text-slate-400">Surplus Produsen</p>
+                        <p id="metric-ps" class="font-mono text-base sm:text-lg font-bold text-orange-400 mt-0.5">800,0</p>
+                    </div>
+                </div>
+
+                <!-- Baris Ketidakseimbangan (Muncul jika ada HET / Harga Dasar) -->
+                <div id="disequilibrium-alert" class="hidden mt-3 p-2.5 rounded-xl bg-rose-950/40 border border-rose-500/30 flex items-center justify-between text-xs">
+                    <div>
+                        <span id="diseq-title" class="font-bold text-rose-300">Excess Demand (Kelangkaan):</span>
+                        <span id="diseq-detail" class="text-slate-300 ml-1">Qd (55) > Qs (25)</span>
+                    </div>
+                    <span id="diseq-gap" class="font-mono font-bold text-rose-400 bg-rose-950 px-2 py-0.5 rounded border border-rose-800">Gap: 30 unit</span>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- KOLOM KANAN (4 Kolom di Desktop): Asisten Dosen Generative AI (Gemini) -->
+        <section class="lg:col-span-4 flex flex-col gap-4 order-3">
+            <div class="glass-panel rounded-2xl p-4 flex flex-col h-full min-h-[540px]">
+                
+                <!-- Header Asisten GenAI -->
+                <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center shadow-md shadow-indigo-500/20">
+                            <i class="fa-solid fa-robot text-white text-sm"></i>
+                        </div>
+                        <div>
+                            <h2 class="font-semibold text-sm text-white">Asisten Dosen AI (GenAI)</h2>
+                            <p class="text-[11px] text-indigo-300">Tutor Ekonomi & Generator Studi Kasus</p>
+                        </div>
+                    </div>
+                    <span class="px-2 py-0.5 text-[10px] font-mono bg-indigo-500/20 text-indigo-300 rounded border border-indigo-500/30">Gemini 3 Flash</span>
+                </div>
+
+                <!-- Tombol Aksi Cepat GenAI -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 my-3">
+                    <button onclick="analyzeCurrentState()" class="p-2.5 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-left transition group">
+                        <div class="flex items-center gap-2 text-indigo-300 font-semibold text-xs mb-0.5">
+                            <i class="fa-solid fa-magnifying-glass-chart group-hover:scale-110 transition"></i>
+                            <span>Analisis Grafik 3D</span>
+                        </div>
+                        <p class="text-[10px] text-slate-400">Jelaskan kondisi P*, Q*, dan surplus saat ini.</p>
+                    </button>
+
+                    <button onclick="generateRealWorldCase()" class="p-2.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-left transition group">
+                        <div class="flex items-center gap-2 text-emerald-300 font-semibold text-xs mb-0.5">
+                            <i class="fa-solid fa-wand-magic-sparkles group-hover:scale-110 transition"></i>
+                            <span>Studi Kasus Nyata</span>
+                        </div>
+                        <p class="text-[10px] text-slate-400">Simulasi fenomena ekonomi Indonesia otomatis.</p>
+                    </button>
+                </div>
+
+                <!-- Preset Kasus Cepat -->
+                <div class="flex flex-wrap gap-1.5 mb-3">
+                    <button onclick="generateRealWorldCase('Kenaikan harga beras akibat gagal panen El Nino dan operasi pasar HET pemerintah')" class="text-[10px] px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+                        🌾 Kasus Beras & HET
+                    </button>
+                    <button onclick="generateRealWorldCase('Pemberian subsidi pemerintah untuk motor listrik terhadap keseimbangan pasar')" class="text-[10px] px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+                        ⚡ Subsidi Motor Listrik
+                    </button>
+                    <button onclick="generateRealWorldCase('Fenomena viral minuman matcha meningkatkan selera konsumen secara drastis')" class="text-[10px] px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+                        🍵 Tren Viral Konsumen
+                    </button>
+                </div>
+
+                <!-- Area Output / Percakapan AI -->
+                <div id="ai-output-area" class="flex-1 bg-slate-950/60 rounded-xl p-3.5 border border-slate-800/90 overflow-y-auto max-h-[340px] text-xs text-slate-200 prose-ai">
+                    <div class="flex items-start gap-2.5">
+                        <i class="fa-solid fa-graduation-cap text-indigo-400 mt-1"></i>
+                        <div>
+                            <p class="font-semibold text-white mb-1">Selamat datang di Laboratorium EcoAR-3D!</p>
+                            <p class="text-slate-300">Anda dapat memutar objek kurva 3D di tengah untuk melihat hubungan antara <strong>Harga (Sumbu Y)</strong>, <strong>Kuantitas (Sumbu X)</strong>, dan <strong>Kedalaman Volume Ekonomi (Sumbu Z)</strong>.</p>
+                            <p class="text-slate-400 mt-1">Ubah parameter di panel kiri, lalu klik <strong>"Analisis Grafik 3D"</strong> atau <strong>"Studi Kasus Nyata"</strong> untuk simulasi berbasis AI.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Input Pertanyaan Bebas Mahasiswa -->
+                <form onsubmit="handleCustomQuestion(event)" class="mt-3 flex gap-2">
+                    <input type="text" id="ai-question-input" placeholder="Tanya konsep ekonomi (misal: dampak HET)..." class="flex-1 bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition">
+                    <button type="submit" id="btn-send-ai" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium transition flex items-center justify-center">
+                        <i class="fa-solid fa-paper-plane"></i>
+                    </button>
+                </form>
+
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        // ==========================================
+        // 1. STATE EKONOMI & KALKULASI MATEMATIKA
+        // ==========================================
+        const state = {
+            a: 100,         // Intersep Permintaan: Qd = a - bP
+            b: 1.0,         // Slope Permintaan
+            c: -20,         // Konstanta Penawaran: Qs = c + dP (di UI ditampilkan sebagai -c atau c)
+            d: 1.0,         // Slope Penawaran
+            policy: 'none', // 'none', 'ceiling', 'floor'
+            pReg: 45,       // Harga kebijakan pemerintah
+            showSurplus: true,
+            arMode: false
+        };
+
+        // Fungsi menghitung titik keseimbangan dan surplus
+        function calculateEquilibrium() {
+            // Qd = a - bP ; Qs = c + dP
+            // a - bP = c + dP => P* = (a - c) / (b + d)
+            const pStar = Math.max(0, (state.a - state.c) / (state.b + state.d));
+            const qStar = Math.max(0, state.a - state.b * pStar);
+
+            // Harga maksimum saat Qd = 0 => P_max = a / b
+            const pMaxDemand = state.a / state.b;
+            // Harga minimum saat Qs = 0 => P_min = -c / d (jika c < 0)
+            const pMinSupply = Math.max(0, -state.c / state.d);
+
+            // Hitung Qd dan Qs pada harga kebijakan (jika aktif)
+            let qdReg = Math.max(0, state.a - state.b * state.pReg);
+            let qsReg = Math.max(0, state.c + state.d * state.pReg);
+
+            // Surplus Konsumen & Produsen (dalam kondisi keseimbangan bebas)
+            const cs = 0.5 * Math.max(0, pMaxDemand - pStar) * qStar;
+            const ps = 0.5 * Math.max(0, pStar - pMinSupply) * qStar;
+
+            return {
+                pStar,
+                qStar,
+                pMaxDemand,
+                pMinSupply,
+                qdReg,
+                qsReg,
+                cs,
+                ps
+            };
+        }
+
+        // ==========================================
+        // 2. VISUALISASI 3D & AR SPATIAL (THREE.JS)
+        // ==========================================
+        let scene, camera, renderer, marketGroup, pedestalGroup;
+        let demandMesh, supplyMesh, eqSphere, eqLinesGroup, surplusGroup, policyGroup;
+        let isDragging = false;
+        let prevMouse = { x: 0, y: 0 };
+        let targetRotation = { x: 0.22, y: -0.45 };
+        let currentRotation = { x: 0.22, y: -0.45 };
+        let cameraDistance = 19;
+
+        // Skala koordinat dunia 3D (10 unit 3D = 100 unit ekonomi)
+        const SCALE = 0.085;
+
+        function initThreeJS() {
+            const container = document.getElementById('canvas-container');
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x090d16);
+            scene.fog = new THREE.FogExp2(0x090d16, 0.022);
+
+            const width = container.clientWidth;
+            const height = container.clientHeight;
+
+            camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
+            camera.position.set(0, 6, cameraDistance);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(width, height);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            container.appendChild(renderer.domElement);
+
+            // Pencahayaan Studio & Spasial
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+            scene.add(ambientLight);
+
+            const dirLight1 = new THREE.DirectionalLight(0x38bdf8, 0.9);
+            dirLight1.position.set(12, 18, 14);
+            scene.add(dirLight1);
+
+            const dirLight2 = new THREE.DirectionalLight(0xfb923c, 0.6);
+            dirLight2.position.set(-12, 10, -10);
+            scene.add(dirLight2);
+
+            // Grup Utama Grafik Pasar (dipusatkan agar mudah diputar 360 derajat)
+            marketGroup = new THREE.Group();
+            marketGroup.position.set(-4.5, -4.2, 0);
+            scene.add(marketGroup);
+
+            // Bangun Sumbu Koordinat 3D & Meja AR Pedestal
+            buildAxesAndGrid();
+            buildPedestal();
+
+            // Grup Dinamis untuk Kurva & Ekuilibrium
+            eqLinesGroup = new THREE.Group();
+            surplusGroup = new THREE.Group();
+            policyGroup = new THREE.Group();
+            marketGroup.add(eqLinesGroup);
+            marketGroup.add(surplusGroup);
+            marketGroup.add(policyGroup);
+
+            // Bola Titik Keseimbangan E*
+            const sphereGeo = new THREE.SphereGeometry(0.32, 32, 32);
+            const sphereMat = new THREE.MeshStandardMaterial({
+                color: 0x10b981,
+                emissive: 0x059669,
+                emissiveIntensity: 0.8,
+                roughness: 0.2,
+                metalness: 0.3
+            });
+            eqSphere = new THREE.Mesh(sphereGeo, sphereMat);
+            
+            // Halo cincin di sekitar E*
+            const ringGeo = new THREE.RingGeometry(0.42, 0.52, 32);
+            const ringMat = new THREE.MeshBasicMaterial({ color: 0x34d399, side: THREE.DoubleSide, transparent: true, opacity: 0.7 });
+            const eqRing = new THREE.Mesh(ringGeo, ringMat);
+            eqSphere.add(eqRing);
+            marketGroup.add(eqSphere);
+
+            // Event Listener Interaksi Orbit (Mouse & Touch)
+            setupOrbitControls(container);
+
+            // Cek dukungan WebXR AR asli
+            if (navigator.xr) {
+                navigator.xr.isSessionSupported('immersive-ar').then((supported) => {
+                    if (supported) {
+                        document.getElementById('btn-webxr').classList.remove('hidden');
+                    }
+                }).catch(() => {});
+            }
+
+            window.addEventListener('resize', onWindowResize);
+            updateModel();
+            animate();
+        }
+
+        function createTextSprite(text, color = '#94a3b8', fontSize = 36) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+            ctx.font = `bold ${fontSize}px Inter, sans-serif`;
+            ctx.fillStyle = color;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, 128, 64);
+
+            const texture = new THREE.CanvasTexture(canvas);
+            const spriteMat = new THREE.SpriteMaterial({ map: texture, transparent: true });
+            const sprite = new THREE.Sprite(spriteMat);
+            sprite.scale.set(2.4, 1.2, 1);
+            return sprite;
+        }
+
+        function buildAxesAndGrid() {
+            const axisLength = 10.5;
+            const axisMat = new THREE.LineBasicMaterial({ color: 0x64748b });
+
+            // Sumbu Y (Harga - P)
+            const yGeo = new THREE.BufferGeometry().setFromPoints([
+                new THREE.Vector3(0, 0, 0),
+                new THREE.Vector3(0, axisLength, 0)
+            ]);
+            marketGroup.add(new THREE.Line(yGeo, axisMat));
+
+            // Sumbu X (Kuantitas - Q)
+            const xGeo = new THREE.BufferGeometry().setFromPoints([
+                new THREE.Vector3(0, 0, 0),
+                new THREE.Vector3(axisLength, 0, 0)
+            ]);
+            marketGroup.add(new THREE.Line(xGeo, axisMat));
+
+            // Sumbu Z (Kedalaman Spasial / Volume Pasar)
+            const zGeo = new THREE.BufferGeometry().setFromPoints([
+                new THREE.Vector3(0, 0, -2),
+                new THREE.Vector3(0, 0, 2)
+            ]);
+            marketGroup.add(new THREE.Line(zGeo, axisMat));
+
+            // Grid Lantai & Dinding Belakang Halus
+            const gridBack = new THREE.GridHelper(10, 10, 0x1e293b, 0x1e293b);
+            gridBack.rotation.x = Math.PI / 2;
+            gridBack.position.set(5, 5, -0.8);
+            marketGroup.add(gridBack);
+
+            // Label Sumbu 3D
+            const labelP = createTextSprite('HARGA (P)', '#38bdf8', 30);
+            labelP.position.set(-0.3, axisLength + 0.5, 0);
+            marketGroup.add(labelP);
+
+            const labelQ = createTextSprite('KUANTITAS (Q)', '#fb923c', 30);
+            labelQ.position.set(axisLength + 0.8, 0.2, 0);
+            marketGroup.add(labelQ);
+
+            const label0 = createTextSprite('0', '#64748b', 32);
+            label0.position.set(-0.4, -0.4, 0);
+            marketGroup.add(label0);
+        }
+
+        function buildPedestal() {
+            pedestalGroup = new THREE.Group();
+            // Meja Hologram AR (Pedestal melingkar di bawah grafik)
+            const baseGeo = new THREE.CylinderGeometry(7.2, 7.6, 0.3, 48);
+            const baseMat = new THREE.MeshStandardMaterial({
+                color: 0x0f172a,
+                metalness: 0.6,
+                roughness: 0.3,
+                transparent: true,
+                opacity: 0.85
+            });
+            const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+            baseMesh.position.set(4.5, -0.35, 0);
+            pedestalGroup.add(baseMesh);
+
+            // Cincin Neon AR di tepi meja
+            const ringGeo = new THREE.RingGeometry(7.25, 7.45, 64);
+            const ringMat = new THREE.MeshBasicMaterial({ color: 0x10b981, side: THREE.DoubleSide });
+            const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+            ringMesh.rotation.x = Math.PI / 2;
+            ringMesh.position.set(4.5, -0.19, 0);
+            pedestalGroup.add(ringMesh);
+
+            pedestalGroup.visible = false;
+            marketGroup.add(pedestalGroup);
+        }
+
+        // Membuat Pita/Tabung 3D Extruded untuk Kurva Permintaan & Penawaran
+        function createCurveRibbon(p1, p2, colorHex) {
+            const points = [
+                new THREE.Vector3(p1.q * SCALE, p1.p * SCALE, 0),
+                new THREE.Vector3(p2.q * SCALE, p2.p * SCALE, 0)
+            ];
+            const curve = new THREE.LineCurve3(points[0], points[1]);
+            const tubeGeo = new THREE.TubeGeometry(curve, 20, 0.14, 12, false);
+            const tubeMat = new THREE.MeshStandardMaterial({
+                color: colorHex,
+                emissive: colorHex,
+                emissiveIntensity: 0.35,
+                roughness: 0.25,
+                metalness: 0.2
+            });
+            return new THREE.Mesh(tubeGeo, tubeMat);
+        }
+
+        // Membuat Volume Prisma Segitiga 3D untuk Area Surplus Konsumen & Produsen
+        function createSurplusPrism(v1, v2, v3, colorHex, opacity = 0.32) {
+            const shape = new THREE.Shape();
+            shape.moveTo(v1.x, v1.y);
+            shape.lineTo(v2.x, v2.y);
+            shape.lineTo(v3.x, v3.y);
+            shape.closePath();
+
+            const extrudeSettings = {
+                steps: 1,
+                depth: 0.7,
+                bevelEnabled: false
+            };
+            const geo = new THREE.ExtrudeGeometry(shape, extrudeSettings);
+            geo.translate(0, 0, -0.35);
+
+            const mat = new THREE.MeshStandardMaterial({
+                color: colorHex,
+                transparent: true,
+                opacity: opacity,
+                roughness: 0.4,
+                side: THREE.DoubleSide
+            });
+            return new THREE.Mesh(geo, mat);
+        }
+
+        function rebuild3DCurves(eq) {
+            // Hapus mesh kurva lama
+            if (demandMesh) marketGroup.remove(demandMesh);
+            if (supplyMesh) marketGroup.remove(supplyMesh);
+            while (eqLinesGroup.children.length > 0) eqLinesGroup.remove(eqLinesGroup.children[0]);
+            while (surplusGroup.children.length > 0) surplusGroup.remove(surplusGroup.children[0]);
+            while (policyGroup.children.length > 0) policyGroup.remove(policyGroup.children[0]);
+
+            // 1. Titik ujung Kurva Permintaan (batasi dalam rentang 0 - 125 agar rapi di viewport)
+            const maxAxis = 125;
+            let dP1 = Math.min(maxAxis, eq.pMaxDemand);
+            let dQ1 = Math.max(0, state.a - state.b * dP1);
+            let dQ2 = Math.min(maxAxis, state.a);
+            let dP2 = Math.max(0, (state.a - dQ2) / state.b);
+
+            demandMesh = createCurveRibbon({ q: dQ1, p: dP1 }, { q: dQ2, p: dP2 }, 0x38bdf8);
+            marketGroup.add(demandMesh);
+
+            // 2. Titik ujung Kurva Penawaran
+            let sP1 = Math.max(0, eq.pMinSupply);
+            let sQ1 = Math.max(0, state.c + state.d * sP1);
+            let sP2 = maxAxis;
+            let sQ2 = state.c + state.d * sP2;
+            if (sQ2 > maxAxis) {
+                sQ2 = maxAxis;
+                sP2 = (sQ2 - state.c) / state.d;
+            }
+
+            supplyMesh = createCurveRibbon({ q: sQ1, p: sP1 }, { q: sQ2, p: sP2 }, 0xfb923c);
+            marketGroup.add(supplyMesh);
+
+            // 3. Posisi Bola Ekuilibrium E*
+            const ex = eq.qStar * SCALE;
+            const ey = eq.pStar * SCALE;
+            eqSphere.position.set(ex, ey, 0);
+
+            // Garis Proyeksi Putus-putus ke Sumbu P dan Q
+            const dashMat = new THREE.LineDashedMaterial({
+                color: 0x34d399,
+                dashSize: 0.25,
+                gapSize: 0.15
+            });
+            const projGeo = new THREE.BufferGeometry().setFromPoints([
+                new THREE.Vector3(0, ey, 0),
+                new THREE.Vector3(ex, ey, 0),
+                new THREE.Vector3(ex, 0, 0)
+            ]);
+            const projLine = new THREE.Line(projGeo, dashMat);
+            projLine.computeLineDistances();
+            eqLinesGroup.add(projLine);
+
+            // 4. Area Volume 3D Surplus Konsumen & Produsen
+            if (state.showSurplus && eq.qStar > 0 && eq.pStar > 0) {
+                const clampedPMax = Math.min(maxAxis, eq.pMaxDemand);
+                if (clampedPMax > eq.pStar) {
+                    const csMesh = createSurplusPrism(
+                        { x: 0, y: ey },
+                        { x: ex, y: ey },
+                        { x: 0, y: clampedPMax * SCALE },
+                        0x0ea5e9,
+                        0.28
+                    );
+                    surplusGroup.add(csMesh);
+                }
+
+                if (eq.pStar > sP1) {
+                    const psMesh = createSurplusPrism(
+                        { x: 0, y: sP1 * SCALE },
+                        { x: ex, y: ey },
+                        { x: 0, y: ey },
+                        0xf97316,
+                        0.28
+                    );
+                    surplusGroup.add(psMesh);
+                }
+            }
+
+            // 5. Visualisasi Garis Kebijakan Pemerintah (HET / Harga Dasar)
+            if (state.policy !== 'none') {
+                const py = state.pReg * SCALE;
+                const regLineGeo = new THREE.BufferGeometry().setFromPoints([
+                    new THREE.Vector3(0, py, 0),
+                    new THREE.Vector3(maxAxis * SCALE, py, 0)
+                ]);
+                const regLineMat = new THREE.LineBasicMaterial({ color: 0xf43f5e, linewidth: 2 });
+                policyGroup.add(new THREE.Line(regLineGeo, regLineMat));
+
+                // Highlight Gap Shortage / Surplus jika kebijakan efektif (binding)
+                const isBindingCeiling = state.policy === 'ceiling' && state.pReg < eq.pStar;
+                const isBindingFloor = state.policy === 'floor' && state.pReg > eq.pStar;
+
+                if (isBindingCeiling || isBindingFloor) {
+                    const x1 = Math.min(eq.qdReg, eq.qsReg) * SCALE;
+                    const x2 = Math.max(eq.qdReg, eq.qsReg) * SCALE;
+                    const gapWidth = Math.max(0.1, x2 - x1);
+
+                    const gapGeo = new THREE.BoxGeometry(gapWidth, 0.28, 0.8);
+                    const gapMat = new THREE.MeshStandardMaterial({
+                        color: 0xf43f5e,
+                        emissive: 0xe11d48,
+                        emissiveIntensity: 0.6,
+                        transparent: true,
+                        opacity: 0.75
+                    });
+                    const gapBox = new THREE.Mesh(gapGeo, gapMat);
+                    gapBox.position.set(x1 + gapWidth / 2, py, 0);
+                    policyGroup.add(gapBox);
+                }
+            }
+        }
+
+        // Kontrol Orbit Halus (Mouse & Touch)
+        function setupOrbitControls(domElement) {
+            domElement.addEventListener('mousedown', (e) => {
+                isDragging = true;
+                prevMouse = { x: e.clientX, y: e.clientY };
+            });
+
+            window.addEventListener('mouseup', () => {
+                isDragging = false;
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (!isDragging) return;
+                const dx = e.clientX - prevMouse.x;
+                const dy = e.clientY - prevMouse.y;
+                targetRotation.y += dx * 0.008;
+                targetRotation.x = Math.max(-0.5, Math.min(0.9, targetRotation.x + dy * 0.008));
+                prevMouse = { x: e.clientX, y: e.clientY };
+            });
+
+            domElement.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                cameraDistance = Math.max(11, Math.min(28, cameraDistance + e.deltaY * 0.01));
+            }, { passive: false });
+
+            // Touch Support untuk Tablet/Mobile
+            domElement.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 1) {
+                    isDragging = true;
+                    prevMouse = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+                }
+            }, { passive: true });
+
+            domElement.addEventListener('touchmove', (e) => {
+                if (!isDragging || e.touches.length !== 1) return;
+                const dx = e.touches[0].clientX - prevMouse.x;
+                const dy = e.touches[0].clientY - prevMouse.y;
+                targetRotation.y += dx * 0.01;
+                targetRotation.x = Math.max(-0.5, Math.min(0.9, targetRotation.x + dy * 0.01));
+                prevMouse = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+            }, { passive: true });
+
+            domElement.addEventListener('touchend', () => {
+                isDragging = false;
+            });
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Interpolasi rotasi kamera halus
+            currentRotation.x += (targetRotation.x - currentRotation.x) * 0.1;
+            currentRotation.y += (targetRotation.y - currentRotation.y) * 0.1;
+
+            const pivot = new THREE.Vector3(0, 0, 0);
+            camera.position.x = pivot.x + cameraDistance * Math.sin(currentRotation.y) * Math.cos(currentRotation.x);
+            camera.position.y = pivot.y + cameraDistance * Math.sin(currentRotation.x) + 1.2;
+            camera.position.z = pivot.z + cameraDistance * Math.cos(currentRotation.y) * Math.cos(currentRotation.x);
+            camera.lookAt(0, 0.5, 0);
+
+            // Animasi denyut halus pada titik ekuilibrium E*
+            if (eqSphere) {
+                const scalePulse = 1 + Math.sin(Date.now() * 0.004) * 0.08;
+                eqSphere.scale.set(scalePulse, scalePulse, scalePulse);
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        function onWindowResize() {
+            const container = document.getElementById('canvas-container');
+            if (!container || !camera || !renderer) return;
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        }
+
+        // ==========================================
+        // 3. KONTROL UI & INTERAKSI PENGGUNA
+        // ==========================================
+        function updateModel() {
+            state.a = parseFloat(document.getElementById('slider-a').value);
+            state.b = parseFloat(document.getElementById('slider-b').value);
+            state.c = parseFloat(document.getElementById('slider-c').value);
+            state.d = parseFloat(document.getElementById('slider-d').value);
+            state.pReg = parseFloat(document.getElementById('slider-preg').value);
+
+            // Update Label Angka Slider
+            document.getElementById('val-a').textContent = state.a;
+            document.getElementById('val-b').textContent = state.b.toFixed(1);
+            document.getElementById('val-c').textContent = state.c;
+            document.getElementById('val-d').textContent = state.d.toFixed(1);
+            document.getElementById('val-preg').textContent = `Rp ${state.pReg} rb`;
+
+            // Update Persamaan Matematis
+            const signC = state.c >= 0 ? `+ ${state.c}` : `- ${Math.abs(state.c)}`;
+            document.getElementById('eq-demand-badge').textContent = `Qd = ${state.a} - ${state.b.toFixed(1)}P`;
+            document.getElementById('eq-supply-badge').textContent = `Qs = ${state.c} + ${state.d.toFixed(1)}P`;
+
+            const eq = calculateEquilibrium();
+
+            // Update Panel Metrik
+            document.getElementById('metric-p').textContent = `Rp ${eq.pStar.toFixed(1)} rb`;
+            document.getElementById('metric-q').textContent = `${eq.qStar.toFixed(1)} unit`;
+            document.getElementById('metric-cs').textContent = eq.cs.toFixed(1);
+            document.getElementById('metric-ps').textContent = eq.ps.toFixed(1);
+
+            // Evaluasi Status Pasar & Kebijakan
+            const statusBadge = document.getElementById('market-status-badge');
+            const diseqAlert = document.getElementById('disequilibrium-alert');
+
+            if (state.policy === 'ceiling' && state.pReg < eq.pStar) {
+                const gap = (eq.qdReg - eq.qsReg).toFixed(1);
+                statusBadge.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/30';
+                statusBadge.textContent = 'Excess Demand (Shortage)';
+                diseqAlert.classList.remove('hidden');
+                document.getElementById('diseq-title').textContent = 'Kelangkaan Barang (Shortage):';
+                document.getElementById('diseq-detail').textContent = `Qd (${eq.qdReg.toFixed(1)}) > Qs (${eq.qsReg.toFixed(1)})`;
+                document.getElementById('diseq-gap').textContent = `Defisit: ${gap} unit`;
+            } else if (state.policy === 'floor' && state.pReg > eq.pStar) {
+                const gap = (eq.qsReg - eq.qdReg).toFixed(1);
+                statusBadge.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30';
+                statusBadge.textContent = 'Excess Supply (Surplus)';
+                diseqAlert.classList.remove('hidden');
+                document.getElementById('diseq-title').textContent = 'Kelebihan Pasokan (Surplus):';
+                document.getElementById('diseq-detail').textContent = `Qs (${eq.qsReg.toFixed(1)}) > Qd (${eq.qdReg.toFixed(1)})`;
+                document.getElementById('diseq-gap').textContent = `Surplus: ${gap} unit`;
+            } else {
+                statusBadge.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+                statusBadge.textContent = state.policy === 'none' ? 'Pasar Seimbang (Equilibrium)' : 'Kebijakan Tidak Mengikat (Non-Binding)';
+                diseqAlert.classList.add('hidden');
+            }
+
+            rebuild3DCurves(eq);
+        }
+
+        function applyShock(type, delta, label) {
+            if (type === 'demand') {
+                const slider = document.getElementById('slider-a');
+                slider.value = Math.min(160, Math.max(50, parseFloat(slider.value) + delta));
+            } else {
+                const slider = document.getElementById('slider-c');
+                slider.value = Math.min(30, Math.max(-60, parseFloat(slider.value) + delta));
+            }
+            updateModel();
+            showToast(`Simulasi diterapkan: ${label}`);
+        }
+
+        function setPolicy(mode) {
+            state.policy = mode;
+            ['none', 'ceiling', 'floor'].forEach(m => {
+                const btn = document.getElementById(`pol-${m}`);
+                if (m === mode) {
+                    btn.className = 'py-1.5 px-2 rounded-lg text-xs font-medium bg-rose-600 text-white shadow transition';
+                } else {
+                    btn.className = 'py-1.5 px-2 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition';
+                }
+            });
+
+            const container = document.getElementById('policy-slider-container');
+            const hint = document.getElementById('policy-hint');
+            if (mode === 'none') {
+                container.classList.add('hidden');
+            } else {
+                container.classList.remove('hidden');
+                if (mode === 'ceiling') {
+                    document.getElementById('policy-label').textContent = 'Harga Eceran Tertinggi (HET):';
+                    hint.textContent = 'HET efektif jika ditetapkan DI BAWAH harga ekuilibrium P* (melindungi konsumen, memicu kelangkaan).';
+                } else {
+                    document.getElementById('policy-label').textContent = 'Harga Dasar Minimum (Floor):';
+                    hint.textContent = 'Harga Dasar efektif jika ditetapkan DI ATAS harga ekuilibrium P* (melindungi produsen, memicu surplus).';
+                }
+            }
+            updateModel();
+        }
+
+        function toggleSurplusMeshes() {
+            state.showSurplus = !state.showSurplus;
+            const btn = document.getElementById('btn-toggle-surplus');
+            btn.innerHTML = `<i class="fa-solid fa-layer-group text-indigo-400"></i><span>Area Surplus 3D: ${state.showSurplus ? 'ON' : 'OFF'}</span>`;
+            updateModel();
+        }
+
+        function toggleARMode() {
+            state.arMode = !state.arMode;
+            const label = document.getElementById('ar-mode-label');
+            const statusBadge = document.getElementById('ar-status-badge');
+
+            if (state.arMode) {
+                scene.background = new THREE.Color(0x111827);
+                pedestalGroup.visible = true;
+                targetRotation = { x: 0.35, y: -0.55 };
+                label.textContent = 'Kembali ke Studio 3D';
+                statusBadge.textContent = 'MODE: AR TABLETOP HOLOGRAM';
+                statusBadge.className = 'text-emerald-400 font-mono font-semibold';
+                showToast('Mode Meja AR (Holo-Grid) aktif! Putar objek seolah berada di atas meja kelas.');
+            } else {
+                scene.background = new THREE.Color(0x090d16);
+                pedestalGroup.visible = false;
+                label.textContent = 'Mode Meja AR (Holo-Grid)';
+                statusBadge.textContent = 'MODE: STUDIO 3D';
+                statusBadge.className = 'text-slate-500 font-mono';
+            }
+        }
+
+        async function startWebXRSession() {
+            try {
+                const session = await navigator.xr.requestSession('immersive-ar');
+                renderer.xr.enabled = true;
+                await renderer.xr.setSession(session);
+                showToast('Sesi WebXR AR berhasil dimulai!');
+            } catch (err) {
+                showToast('Perangkat/browser tidak mengizinkan kamera AR secara langsung. Gunakan Mode Meja AR.');
+            }
+        }
+
+        function resetCamera() {
+            targetRotation = { x: 0.22, y: -0.45 };
+            cameraDistance = 19;
+        }
+
+        function resetParameters() {
+            document.getElementById('slider-a').value = 100;
+            document.getElementById('slider-b').value = 1.0;
+            document.getElementById('slider-c').value = -20;
+            document.getElementById('slider-d').value = 1.0;
+            setPolicy('none');
+            updateModel();
+            showToast('Parameter kurva dikembalikan ke kondisi awal.');
+        }
+
+        function showToast(msg) {
+            const box = document.getElementById('toast-box');
+            document.getElementById('toast-msg').textContent = msg;
+            box.classList.remove('translate-x-full', 'opacity-0');
+            setTimeout(() => {
+                box.classList.add('translate-x-full', 'opacity-0');
+            }, 3200);
+        }
+
+        // ==========================================
+        // 4. INTEGRASI GENERATIVE AI (GEMINI API)
+        // ==========================================
+        const apiKey = ""; // Disediakan otomatis oleh runtime environment
+
+        async function callGeminiWithRetry(payload, retries = 3) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+            for (let attempt = 0; attempt <= retries; attempt++) {
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                    const data = await response.json();
+                    return data;
+                } catch (err) {
+                    if (attempt === retries) throw err;
+                    await new Promise(res => setTimeout(res, Math.pow(2, attempt) * 1000));
+                }
+            }
+        }
+
+        function setAILoading(message) {
+            const output = document.getElementById('ai-output-area');
+            output.innerHTML = `
+                <div class="flex items-center gap-3 py-6 justify-center text-indigo-300">
+                    <i class="fa-solid fa-circle-notch fa-spin text-lg"></i>
+                    <span>${message}</span>
+                </div>
+            `;
+        }
+
+        // Fitur A: Analisis Kondisi Kurva 3D Saat Ini
+        async function analyzeCurrentState() {
+            const eq = calculateEquilibrium();
+            setAILoading('Asisten Dosen AI sedang menganalisis parameter kurva 3D Anda...');
+
+            const systemPrompt = "Anda adalah Dosen Pengantar Ilmu Ekonomi yang ramah, akademis, dan jelas. Jelaskan kondisi pasar dalam Bahasa Indonesia yang terstruktur (gunakan poin-poin singkat dan tebal untuk istilah penting). Maksimal 180 kata.";
+            const userPrompt = `Analisis kondisi simulasi 3D pasar berikut:
+- Fungsi Permintaan: Qd = ${state.a} - ${state.b}P
+- Fungsi Penawaran: Qs = ${state.c} + ${state.d}P
+- Titik Keseimbangan (E*): Harga P* = Rp ${eq.pStar.toFixed(1)} ribu, Kuantitas Q* = ${eq.qStar.toFixed(1)} unit
+- Surplus Konsumen = ${eq.cs.toFixed(1)}, Surplus Produsen = ${eq.ps.toFixed(1)}
+- Kebijakan Pemerintah: ${state.policy === 'none' ? 'Tidak ada (Pasar Bebas)' : `${state.policy.toUpperCase()} pada harga Rp ${state.pReg} ribu (Qd=${eq.qdReg.toFixed(1)}, Qs=${eq.qsReg.toFixed(1)})`}
+
+Berikan interpretasi ekonomi atas kesejahteraan masyarakat dan dampak kebijakan jika ada.`;
+
+            try {
+                const res = await callGeminiWithRetry({
+                    contents: [{ parts: [{ text: userPrompt }] }],
+                    systemInstruction: { parts: [{ text: systemPrompt }] }
+                });
+                const text = res?.candidates?.[0]?.content?.parts?.[0]?.text || "Gagal memuat analisis AI.";
+                document.getElementById('ai-output-area').innerHTML = marked.parse(text);
+            } catch (e) {
+                document.getElementById('ai-output-area').innerHTML = `<p class="text-rose-400">Maaf, terjadi gangguan koneksi ke layanan GenAI. Silakan coba beberapa saat lagi.</p>`;
+            }
+        }
+
+        // Fitur B: Generator Studi Kasus Nyata + Auto-Update Grafik 3D (Structured JSON)
+        async function generateRealWorldCase(customTopic = "") {
+            setAILoading('Merancang studi kasus ekonomi Indonesia & menyinkronkan grafik 3D...');
+
+            const topicPrompt = customTopic 
+                ? `Buat studi kasus ekonomi mikro di Indonesia tentang: "${customTopic}".`
+                : `Buat satu studi kasus ekonomi mikro yang relevan dan aktual di Indonesia (misalnya pasar komoditas pangan, energi, atau transportasi) yang memengaruhi permintaan, penawaran, atau intervensi harga.`;
+
+            const payload = {
+                contents: [{ parts: [{ text: `${topicPrompt} Tentukan parameter simulasi linear yang masuk akal agar mahasiswa bisa melihat pergeseran kurvanya di ruang 3D.` }] }],
+                systemInstruction: {
+                    parts: [{ text: "Anda adalah Dosen Pengantar Ilmu Ekonomi. Buat studi kasus singkat dan tentukan parameter numerik untuk grafik Qd = a - bP dan Qs = c + dP." }]
+                },
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            judulKasus: { type: "STRING" },
+                            narasiKasus: { type: "STRING" },
+                            analisisPergeseran: { type: "STRING" },
+                            paramA: { type: "NUMBER", description: "Nilai antara 60 sampai 150" },
+                            paramB: { type: "NUMBER", description: "Nilai antara 0.5 sampai 2.0" },
+                            paramC: { type: "NUMBER", description: "Nilai antara -50 sampai 20" },
+                            paramD: { type: "NUMBER", description: "Nilai antara 0.5 sampai 2.0" },
+                            kebijakan: { type: "STRING", enum: ["none", "ceiling", "floor"] },
+                            hargaKebijakan: { type: "NUMBER", description: "Nilai antara 20 sampai 100" }
+                        },
+                        required: ["judulKasus", "narasiKasus", "analisisPergeseran", "paramA", "paramB", "paramC", "paramD", "kebijakan", "hargaKebijakan"]
+                    }
+                }
+            };
+
+            try {
+                const res = await callGeminiWithRetry(payload);
+                const rawJson = res?.candidates?.[0]?.content?.parts?.[0]?.text;
+                const caseData = JSON.parse(rawJson);
+
+                // Terapkan parameter dari AI langsung ke slider & visualisasi 3D!
+                document.getElementById('slider-a').value = Math.min(160, Math.max(50, caseData.paramA));
+                document.getElementById('slider-b').value = Math.min(2.2, Math.max(0.4, caseData.paramB));
+                document.getElementById('slider-c').value = Math.min(30, Math.max(-60, caseData.paramC));
+                document.getElementById('slider-d').value = Math.min(2.2, Math.max(0.4, caseData.paramD));
+                document.getElementById('slider-preg').value = Math.min(110, Math.max(15, caseData.hargaKebijakan));
+                setPolicy(caseData.kebijakan);
+
+                // Tampilkan penjelasan kasus di panel AI
+                const htmlOutput = `
+                    <div class="p-2.5 rounded-lg bg-emerald-950/40 border border-emerald-500/30 mb-2">
+                        <span class="text-[10px] uppercase tracking-wider font-bold text-emerald-400">Studi Kasus Tersinkronisasi ke 3D</span>
+                        <h4 class="text-sm font-bold text-white mt-0.5">${caseData.judulKasus}</h4>
+                    </div>
+                    <p>${caseData.narasiKasus}</p>
+                    <p><strong>Dampak Mekanisme Pasar:</strong> ${caseData.analisisPergeseran}</p>
+                `;
+                document.getElementById('ai-output-area').innerHTML = htmlOutput;
+                showToast('Grafik 3D diperbarui sesuai studi kasus AI!');
+            } catch (e) {
+                document.getElementById('ai-output-area').innerHTML = `<p class="text-rose-400">Gagal membuat studi kasus otomatis. Silakan coba lagi.</p>`;
+            }
+        }
+
+        // Fitur C: Tanya Jawab Interaktif Mahasiswa
+        async function handleCustomQuestion(e) {
+            e.preventDefault();
+            const input = document.getElementById('ai-question-input');
+            const question = input.value.trim();
+            if (!question) return;
+
+            input.value = '';
+            const eq = calculateEquilibrium();
+            setAILoading('Asisten Dosen AI sedang menyusun jawaban...');
+
+            const contextPrompt = `Konteks grafik 3D mahasiswa saat ini: Qd = ${state.a} - ${state.b}P, Qs = ${state.c} + ${state.d}P, P* = Rp ${eq.pStar.toFixed(1)} rb, Q* = ${eq.qStar.toFixed(1)} unit, Kebijakan = ${state.policy}.
+Pertanyaan Mahasiswa: "${question}"
+Jawablah sebagai Dosen Pengantar Ilmu Ekonomi secara ringkas, intuitif, dan kaitkan dengan visualisasi kurva di layar.`;
+
+            try {
+                const res = await callGeminiWithRetry({
+                    contents: [{ parts: [{ text: contextPrompt }] }]
+                });
+                const answer = res?.candidates?.[0]?.content?.parts?.[0]?.text || "Tidak ada respons.";
+                document.getElementById('ai-output-area').innerHTML = marked.parse(answer);
+            } catch (err) {
+                document.getElementById('ai-output-area').innerHTML = `<p class="text-rose-400">Gagal mengirim pertanyaan ke AI. Periksa koneksi internet Anda.</p>`;
+            }
+        }
+
+        // Inisialisasi saat halaman dimuat
+        window.onload = function() {
+            initThreeJS();
+        };
+    </script>
+</body>
+</html>
